@@ -5130,10 +5130,8 @@ function fillIntervals() {
     note.textContent = !list.length ? ''
       : rd ? `Цветы в заказе ещё в пути — будут у нас ${деньПривоза(rd)} к ${rd.text}, поэтому везём с ${list[0].slice(0, 5)}.`
       : пол > 0 ? `В заказе букет, который доставляем с ${hhmm(пол)} — поэтому везём с ${list[0].slice(0, 5)}.`
-      : today ? (loadExtra() > 0
-          ? `Сегодня много заказов, собираем дольше обычного — поэтому везём с ${list[0].slice(0, 5)}.`
-          : `Букет собираем ${prepMin(sum)} минут, поэтому сегодня везём с ${list[0].slice(0, 5)}.`)
       : '';
+    note.hidden = note.hidden || !note.textContent;
   }
 }
 function bindPaySeg() {
