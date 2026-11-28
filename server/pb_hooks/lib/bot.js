@@ -156,7 +156,7 @@ function photoUrl(app, s, token, fileId, orderId) {
 // флористов чат один на всех, и по нему все букеты оказались бы одного человека.
 
 function photoOrderRef(caption){
- const m=String(caption||'').trim().match(/^(?:№|#)?\s*([vg])?\s*(\d{3,7})(?=$|[\s.,:;!?]|vaza\b|[2-9]buk\b)/i);
+ const m=String(caption||'').trim().match(/^(?:№|#)?\s*([vg])?\s*(\d{3,7}?)(?=(?:\s*(?:vaza|[2-9]\d*buk))*(?:$|[\s.,:;!?]))/i);
  return m?{number:+m[2],prefix:(m[1]||'').toLowerCase(),text:(m[1]||'').toUpperCase()+m[2]}:null;
 }
 function findPhotoOrder(app,ref){
@@ -856,7 +856,7 @@ function handle(app, secret, upd) {
 
     if (msg.photo && msg.photo.length) {
       const byReply = msg.reply_to_message && orderFromReply(msg.reply_to_message);
-      const photoRef = /^(?:№|#)?\s*[vg]?\s*\d{3,7}(?:vaza|[2-9]buk)?\s*$/i.test(String(msg.caption||"").trim()) ? photoOrderRef(msg.caption) : null;
+      const photoRef = /^(?:№|#)?\s*[vg]?\s*\d{3,7}(?:\s*(?:vaza|[2-9]\d*buk))*\s*$/i.test(String(msg.caption||"").trim()) ? photoOrderRef(msg.caption) : null;
       const num = photoRef && photoRef.text;
       let ord = null;
       if (byReply) { try { ord = app.findRecordById("orders", byReply); } catch (_) {} if(photoRef && (!ord || ord.id !== (findPhotoOrder(app,photoRef)||{}).id)) ord=null; }
@@ -985,7 +985,7 @@ function handle(app, secret, upd) {
   if (msg.photo && msg.photo.length) {
     // Подпись — только номер заказа: фото уходит клиенту, карточку искать не нужно.
     // Строго «3026» или «№3026», чтобы не спутать с подписью нового товара.
-    const photoRef = /^(?:№|#)?\s*[vg]?\s*\d{3,7}(?:vaza|[2-9]buk)?\s*$/i.test(String(msg.caption||"").trim()) ? photoOrderRef(msg.caption) : null;
+    const photoRef = /^(?:№|#)?\s*[vg]?\s*\d{3,7}(?:\s*(?:vaza|[2-9]\d*buk))*\s*$/i.test(String(msg.caption||"").trim()) ? photoOrderRef(msg.caption) : null;
       const num = photoRef && photoRef.text;
     if (num) {
       let ord = null;
