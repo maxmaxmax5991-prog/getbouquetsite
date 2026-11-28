@@ -569,7 +569,7 @@ function slotRules(s) {
     morning_close_at: '2026-11-28T14:00:00Z',
     order_cutoffs: { "2026-11-28": "2026-11-28T13:20:00Z" },
     by_date: { '2026-11-29': (Date.now()>=Date.parse('2026-11-28T14:00:00Z') ? ['13:00–18:00', '18:00–22:00'] : ['08:00–13:00', '13:00–18:00', '18:00–22:00']) },
-    hourly_by_date: { '2026-11-29': { price: 1250, windows: Array.from({length:9}, (_,i) => `${hhmm((i+13)*60)}–${hhmm((i+14)*60)}`) } },
+    hourly_by_date: {}, // New hourly deliveries for November 29 are closed.
   };
 }
 
