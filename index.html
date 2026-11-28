@@ -1294,7 +1294,7 @@ body.mother-route .top .icon-btn:hover{background:#f4e6df;border-color:#a83e65}
   <div class="grid" id="motherGrid"></div>
     </section>
     <section class="mother-delivery"><div><p class="mother-eyebrow">ПОЗАБОТИМСЯ О ВАЖНОМ</p><h2>Встречаемся<br><em>29 ноября.</em></h2><p>Оформите предзаказ заранее и выберите удобное время доставки.</p></div>
-      <div class="mother-windows"><b>Три интервала на выбор</b><span>08:00–13:00</span><span>13:00–18:00</span><span>18:00–22:00</span><p>Приём заказов с часовым интервалом на 29 ноября завершён. Стоимость доставки рассчитывается по адресу.</p></div>
+      <div class="mother-windows"><b>Три интервала на выбор</b><span>08:00–13:00 · занято 100%</span><span>13:00–18:00 · занято 100%</span><span>17:00–22:00</span><p>Приём заказов с часовым интервалом на 29 ноября завершён. Стоимость доставки рассчитывается по адресу.</p></div>
     </section>
     <section class="mother-letter"><span>♡</span><h2>Иногда достаточно<br>«Мам, я тебя люблю».</h2><p>Добавьте свои слова в текст открытки при оформлении заказа.</p></section>
   </div>
@@ -4679,6 +4679,7 @@ ${payChoice()}
     const getSeg = $('#getSeg');
     if (getSeg) getSeg.onclick = e => {
       const b = e.target.closest('[data-get]'); if (!b) return;
+      if(b.dataset.get==='delivery'&&$('#fDate')?.value==='2026-11-29'&&holidayCapacity?.closed){toast(holidayCapacity.message);return;}
       getType = b.dataset.get;
       $$('#getSeg button').forEach(x => x.setAttribute('aria-pressed', x === b));
       const pickup = getType === 'pickup';
@@ -4808,6 +4809,30 @@ const PAY = API ? API.payment : null;
 const PICKUP = API ? API.pickup : null;
 let getType = 'delivery';
 let hourlySlot = false;
+
+let holidayCapacity=DEL?.day_capacity||null,holidayCapacityAt=0,holidayCapacityRequest=null;
+function applyHolidayDeliveryCapacity(){
+ const closed=!!holidayCapacity?.closed,date=$('#fDate')?.value;
+ let banner=$('#holidayDeliveryClosed');
+ if(closed&&!banner){banner=document.createElement('div');banner.id='holidayDeliveryClosed';banner.className='wrap';banner.innerHTML='<p class="notice" style="border:1px solid var(--accent);font-size:15px"><b>Доставки на 29 ноября больше не принимаем.</b><br>Самовывоз с 15:00. Можете прислать Яндекс Курьера — сообщите ему номер вашего заказа.</p>';$('main').before(banner);}
+ if(banner)banner.hidden=!closed;
+ const button=$('#getSeg [data-get="delivery"]'),pickup=$('#getSeg [data-get="pickup"]');
+ if(button){button.disabled=closed&&date==='2026-11-29';button.title=button.disabled?'Доступен самовывоз с 15:00':'';}
+ let note=$('#holidayPickupNotice');
+ if(date==='2026-11-29'&&closed&&$('#orderForm')){
+  if(!note){note=document.createElement('p');note.id='holidayPickupNotice';note.className='notice';$('#orderForm').prepend(note);}
+  note.textContent=holidayCapacity.message;note.hidden=false;
+  if(getType!=='pickup'&&pickup)pickup.click();
+ }else if(note)note.hidden=true;
+}
+function refreshHolidayDeliveryCapacity(){
+ if(holidayCapacityRequest||Date.now()-holidayCapacityAt<15000)return;
+ holidayCapacityAt=Date.now();
+ holidayCapacityRequest=fetch('/api/shop/holiday-delivery-capacity',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('capacity');holidayCapacity=await r.json();applyHolidayDeliveryCapacity();}).catch(()=>{}).finally(()=>{holidayCapacityRequest=null;});
+}
+setInterval(()=>{if(!document.hidden)refreshHolidayDeliveryCapacity();},30000);
+setTimeout(()=>{applyHolidayDeliveryCapacity();refreshHolidayDeliveryCapacity();},0);
+
 function payChoice() {
   if (!PAY || !PAY.card) return '';
   const onDelivery = PAY.on_delivery && getType === 'pickup';
@@ -4930,8 +4955,18 @@ async function payCard(order, name, phone) {
 /* доставка: зоны, интервалы, даты — из админки */
 
 setInterval(()=>{if($('#fDate')?.value==='2026-11-29')fillIntervals();},15000);
+
+function renderHolidayWindows(date,list){
+ let box=$('#holidayWindowsVisual');if(!box){box=document.createElement('div');box.id='holidayWindowsVisual';$('#fTime').closest('.two').after(box);}
+ box.hidden=date!=='2026-11-29'||getType==='pickup';if(box.hidden)return;
+ const closed=(SLOTS.closed_windows_by_date||{})[date]||['08:00–13:00','13:00–18:00'];
+ box.innerHTML=closed.map(label=>'<div style="border:1px solid #eadde3;background:#faf5f7;border-radius:14px;padding:14px 16px;margin:8px 0;color:#8c6878"><div style="display:flex;justify-content:space-between;gap:10px;font-weight:800"><span>'+label+'</span><span>Занято 100%</span></div><div style="height:5px;background:#c26d91;border-radius:6px;margin:10px 0 7px"></div><small>Приём закрыт</small></div>').join('')+(list.includes('17:00–22:00')?'<button type="button" id="holidayEveningWindow" style="width:100%;text-align:left;border:2px solid var(--accent);background:var(--accent-soft);color:var(--ink);border-radius:14px;padding:16px;margin:8px 0"><span style="display:flex;justify-content:space-between;gap:10px;font-weight:800"><span>17:00–22:00</span><span style="color:var(--accent)">Доступно</span></span><small style="display:block;margin-top:7px">Доставка в течение выбранного интервала</small></button>':'');
+ if($('#holidayEveningWindow'))$('#holidayEveningWindow').onclick=()=>{$('#fTime').value='17:00–22:00';recalc();};
+}
+
 function cutoffClosed(date) { const cutoff=(SLOTS.order_cutoffs||{})[date]; return !!cutoff && Date.now()>=Date.parse(cutoff); }
 function slotList(date, sum) {
+  if(date==='2026-11-29'&&getType!=='pickup'&&holidayCapacity?.closed)return [];
   if(cutoffClosed(date)) return [];
   const hourlyRule = getType !== 'pickup' && (SLOTS.hourly_by_date || {})[date];
   const fixed = getType !== 'pickup' && (hourlySlot && hourlyRule ? hourlyRule.windows : (SLOTS.by_date || {})[date]);
@@ -5063,6 +5098,8 @@ const mskToday = () => mskNow().date;
 const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const zonePrice = (z, sum) => z.free_from > 0 && sum >= z.free_from ? 0 : z.price;
 function fillIntervals() {
+  applyHolidayDeliveryCapacity();
+  refreshHolidayDeliveryCapacity();
   const date = $('#fDate').value;
   const timeLabel = $('#timeLabel'); if (timeLabel && timeLabel.firstChild) timeLabel.firstChild.textContent = getType === 'pickup' ? 'Время получения' : 'Интервал';
   const hourlyRule = getType !== 'pickup' && (SLOTS.hourly_by_date || {})[date];
@@ -5080,7 +5117,8 @@ function fillIntervals() {
   const prev = $('#fTime').value;
   $('#fTime').innerHTML = !list.length
     ? `<option value="">${closed ? 'В этот день не работаем' : 'На сегодня уже не успеем'}</option>`
-    : list.map(l => `<option value="${l}"${l === prev ? ' selected' : ''}>${l}</option>`).join('');
+    : (date==='2026-11-29'&&getType!=='pickup'?['08:00–13:00','13:00–18:00'].map(l=>`<option disabled value="">${l} · занято 100%</option>`).join(''):'') + list.map(l => `<option value="${l}"${l === prev || (date==='2026-11-29'&&getType!=='pickup'&&l===list[0]) ? ' selected' : ''}>${l}</option>`).join('');
+  renderHolidayWindows(date,list);
   const note = $('#timeNote');
   if (note) {
     const today = date === mskNow().date;

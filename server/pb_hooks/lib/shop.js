@@ -457,6 +457,7 @@ function catalog(app, brand) {
       days_ahead: s.get("days_ahead") || 14,
       closed_dates: jget(s, "closed_dates") || [],
       accepting: s.get("accepting"),
+      day_capacity: require(`${__hooks}/lib/holiday-delivery-capacity.js`).status(app,motherBalance),
     },
     // адрес выдачи витрина может называть по-своему: точка одна, а бренды разные
     pickup: s.get("pickup") ? {
@@ -568,7 +569,8 @@ function slotRules(s) {
     pickup_from_by_date: { '2026-11-29': '15:00' },
     morning_close_at: '2026-11-28T14:00:00Z',
     order_cutoffs: { "2026-11-28": "2026-11-28T13:20:00Z" },
-    by_date: { '2026-11-29': (Date.now()>=Date.parse('2026-11-28T14:00:00Z') ? ['13:00–18:00', '18:00–22:00'] : ['08:00–13:00', '13:00–18:00', '18:00–22:00']) },
+    by_date: { '2026-11-29': ['17:00–22:00'] },
+    closed_windows_by_date: { '2026-11-29': ['08:00–13:00','13:00–18:00'] },
     hourly_by_date: {}, // New hourly deliveries for November 29 are closed.
   };
 }
@@ -956,6 +958,8 @@ function prepareOrder(app, rec) {
   }
 
   const date = String(rec.get("date"));
+  const capacityError=require(`${__hooks}/lib/holiday-delivery-capacity.js`).problem(app,rec);
+  if(capacityError)fail(capacityError);
   const now = moscowNow();
   const closed = jget(s, "closed_dates") || [];
   if (date < now.date) fail("Эта дата уже прошла.");
