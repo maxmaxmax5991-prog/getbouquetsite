@@ -154,11 +154,24 @@ function photoUrl(app, s, token, fileId, orderId) {
 // и фото с подписью-номером заказа — флористу так быстрее, карточку искать не надо.
 // кто — msg.from того, кто прислал фото. Именно отправитель, а не чат: в группе
 // флористов чат один на всех, и по нему все букеты оказались бы одного человека.
+
+function photoOrderRef(caption){
+ const m=String(caption||'').trim().match(/^(?:№|#)?\s*([vg])?\s*(\d{3,7})(?=$|[\s.,:;!?]|vaza\b|[2-9]buk\b)/i);
+ return m?{number:+m[2],prefix:(m[1]||'').toLowerCase(),text:(m[1]||'').toUpperCase()+m[2]}:null;
+}
+function findPhotoOrder(app,ref){
+ if(!ref)return null;
+ let order;try{order=app.findFirstRecordByFilter('orders','number = {:n}',{n:ref.number});}catch(_){return null;}
+ if(ref.prefix&&String(shop.invoiceOf(order)).toLowerCase()!==ref.prefix+ref.number)return null;
+ return order;
+}
+function photoOrderLabel(order){return String(shop.invoiceOf(order)).replace(/^[vg]/i,x=>x.toUpperCase());}
+
 function sendBouquet(app, s, chat, ord, fileId, brief, кто) {
   const token = s.get("tg_token");
   // В группе флористов нельзя называть имя и телефон покупателя — там посторонние глаза
   const done = (where) => shop.tg(token, "sendMessage", { chat_id: chat,
-    text: brief ? `✅ Фото по заказу №${ord.get("number")} отправлено клиенту${where}.`
+    text: brief ? `✅ Фото по заказу №${photoOrderLabel(ord)} отправлено клиенту${where}.`
                 : `Фото отправлено клиенту${where}: ${ord.get("name")}, ${ord.get("phone")}.` });
     ord.set("photo_file_id", fileId);
     if (кто && кто.id) {
@@ -181,7 +194,7 @@ function sendBouquet(app, s, chat, ord, fileId, brief, кто) {
     app.save(ord);
     if (ord.get("tg_chat")) {
       const saved = photoUrl(app, s, token, fileId, ord.id);
-      const caption = `Ваш букет по заказу №${ord.get("number")} готов. ${ord.get("delivery_type") === "pickup" ? "Ждём вас" : "Везём"} ${shop.whenText(ord)}.\n\nНравится?`;
+      const caption = `Ваш букет по заказу №${photoOrderLabel(ord)} готов. ${ord.get("delivery_type") === "pickup" ? "Ждём вас" : "Везём"} ${shop.whenText(ord)}.\n\nНравится?`;
       const keys = { inline_keyboard: [[{ text: "👍", callback_data: `ap:${ord.id}` }, { text: "👎", callback_data: `rw:${ord.id}` }]] };
       // файлом, а не ссылкой: до нашего сервера Телеграм не достукивается
       const sent = saved && saved.path
@@ -196,7 +209,7 @@ function sendBouquet(app, s, chat, ord, fileId, brief, кто) {
       // в MAX кнопок под фото нет — покупатель отвечает сообщением, ответ разбирает lib/max.js
       const mx = require(`${__hooks}/lib/max.js`);
       const saved = photoUrl(app, s, token, fileId, ord.id);
-      const caption = `Ваш букет по заказу №${ord.get("number")} готов. ${ord.get("delivery_type") === "pickup" ? "Ждём вас" : "Везём"} ${shop.whenText(ord)}.\n\nНравится?`;
+      const caption = `Ваш букет по заказу №${photoOrderLabel(ord)} готов. ${ord.get("delivery_type") === "pickup" ? "Ждём вас" : "Везём"} ${shop.whenText(ord)}.\n\nНравится?`;
       // картинкой, а не ссылкой: файл кладём в MAX и отправляем вложением
       const keys = [[mx.btn("👍 Нравится", `ap:${ord.id}`), mx.btn("👎 Поправить", `rw:${ord.id}`)]];
       const res = saved && saved.path ? mx.sendPhoto(s.get("max_token"), ord.get("max_chat"), saved.path, caption, keys) : null;
@@ -208,7 +221,7 @@ function sendBouquet(app, s, chat, ord, fileId, brief, кто) {
       return done(" в MAX");
     }
     return shop.tg(token, "sendMessage", { chat_id: chat, text: brief
-      ? `Фото по заказу №${ord.get("number")} сохранено, но клиент не подписан на бота — отправьте ему сами.`
+      ? `Фото по заказу №${photoOrderLabel(ord)} сохранено, но клиент не подписан на бота — отправьте ему сами.`
       : `Фото сохранено. Клиент ${ord.get("name")}, ${ord.get("phone")} не подписан на бота — отправьте фото сами.` });
 }
 
@@ -796,11 +809,14 @@ function handle(app, secret, upd) {
     // Разрешённая группа: берём только фото, подписанные номером заказа.
     // Всё остальное молча пропускаем — это рабочая переписка, не наше дело.
     if (!msg.photo || !msg.photo.length) return;
-    const gnum = (String(msg.caption || "").match(/(?:№|#)?\s*(\d{3,7})/) || [])[1];
-    if (!gnum) return;
-    let gord = null;
-    try { gord = app.findFirstRecordByFilter("orders", "number = {:n}", { n: +gnum }); } catch (_) {}
-    if (!gord) return;
+    const pref = photoOrderRef(msg.caption);
+    if (!pref) return;
+    const gord = findPhotoOrder(app, pref);
+    if (!gord) {
+      if(pref.prefix)return shop.tg(token,"sendMessage",{chat_id:chat,reply_to_message_id:msg.message_id,text:`Заказа №${pref.text} не нашёл. Проверьте букву витрины и номер.`});
+      return;
+    }
+    const gnum = photoOrderLabel(gord);
     if (gord.get("photo_file_id")) {
       return shop.tg(token, "sendMessage", { chat_id: chat, reply_to_message_id: msg.message_id,
         text: `По заказу №${gnum} фото клиенту уже отправляли. Если нужно заменить — напишите мне в личку.` });
@@ -840,10 +856,11 @@ function handle(app, secret, upd) {
 
     if (msg.photo && msg.photo.length) {
       const byReply = msg.reply_to_message && orderFromReply(msg.reply_to_message);
-      const num = (String(msg.caption || "").trim().match(/^(?:№|#)?\s*(\d{3,7})$/) || [])[1];
+      const photoRef = /^(?:№|#)?\s*[vg]?\s*\d{3,7}(?:vaza|[2-9]buk)?\s*$/i.test(String(msg.caption||"").trim()) ? photoOrderRef(msg.caption) : null;
+      const num = photoRef && photoRef.text;
       let ord = null;
-      if (byReply) { try { ord = app.findRecordById("orders", byReply); } catch (_) {} }
-      else if (num) { try { ord = app.findFirstRecordByFilter("orders", "number = {:n}", { n: +num }); } catch (_) {} }
+      if (byReply) { try { ord = app.findRecordById("orders", byReply); } catch (_) {} if(photoRef && (!ord || ord.id !== (findPhotoOrder(app,photoRef)||{}).id)) ord=null; }
+      else if (num) { ord = findPhotoOrder(app, photoRef); }
       else { const w = pending(); if (w) { try { ord = app.findRecordById("orders", w); } catch (_) {} } }
       if (!ord) {
         return shop.tg(token, "sendMessage", { chat_id: chat,
@@ -968,10 +985,11 @@ function handle(app, secret, upd) {
   if (msg.photo && msg.photo.length) {
     // Подпись — только номер заказа: фото уходит клиенту, карточку искать не нужно.
     // Строго «3026» или «№3026», чтобы не спутать с подписью нового товара.
-    const num = (String(msg.caption || "").trim().match(/^(?:№|#)?\s*(\d{3,7})$/) || [])[1];
+    const photoRef = /^(?:№|#)?\s*[vg]?\s*\d{3,7}(?:vaza|[2-9]buk)?\s*$/i.test(String(msg.caption||"").trim()) ? photoOrderRef(msg.caption) : null;
+      const num = photoRef && photoRef.text;
     if (num) {
       let ord = null;
-      try { ord = app.findFirstRecordByFilter("orders", "number = {:n}", { n: +num }); } catch (_) {}
+      ord = findPhotoOrder(app, photoRef);
       if (!ord) return shop.tg(token, "sendMessage", { chat_id: chat, text: `Заказа №${num} не нашёл. Проверьте номер.` });
       return sendBouquet(app, s, chat, ord, msg.photo[msg.photo.length - 1].file_id, false, msg.from);
     }
