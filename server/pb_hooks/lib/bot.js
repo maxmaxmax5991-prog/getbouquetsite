@@ -156,7 +156,7 @@ function photoUrl(app, s, token, fileId, orderId) {
 // флористов чат один на всех, и по нему все букеты оказались бы одного человека.
 
 function photoOrderRef(caption){
- const m=String(caption||'').trim().match(/^(?:№|#)?\s*([vg])?\s*(\d{3,7}?)(?=(?:\s*(?:vaza|[2-9]\d*buk))*(?:$|[\s.,:;!?]))/i);
+ const m=String(caption||'').trim().match(/^(?:№|#)?\s*([vg])?\s*(\d{3,7}?)(?=(?:\s*(?:vaza|[2-9]buk))*(?:$|[\s.,:;!?]))/i);
  return m?{number:+m[2],prefix:(m[1]||'').toLowerCase(),text:(m[1]||'').toUpperCase()+m[2]}:null;
 }
 function findPhotoOrder(app,ref){
