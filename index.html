@@ -4813,15 +4813,16 @@ let hourlySlot = false;
 let holidayCapacity=DEL?.day_capacity||null,holidayCapacityAt=0,holidayCapacityRequest=null;
 function applyHolidayDeliveryCapacity(){
  const closed=!!holidayCapacity?.closed,date=$('#fDate')?.value;
+ const allClosed=mskToday()==='2026-11-29';
  let banner=$('#holidayDeliveryClosed');
- if(closed&&!banner){banner=document.createElement('div');banner.id='holidayDeliveryClosed';banner.className='wrap';banner.innerHTML='<p class="notice" style="border:1px solid var(--accent);font-size:15px"><b>Доставки на 29 ноября больше не принимаем.</b><br>Самовывоз с 15:00. Можете прислать Яндекс Курьера — сообщите ему номер вашего заказа.</p>';$('main').before(banner);}
- if(banner)banner.hidden=!closed;
+ if((closed||allClosed)&&!banner){banner=document.createElement('div');banner.id='holidayDeliveryClosed';banner.className='wrap';banner.innerHTML='<p class="notice" style="border:1px solid var(--accent);font-size:15px"><b>Доставки на 29 ноября больше не принимаем.</b><br>Самовывоз с 15:00. Можете прислать Яндекс Курьера — сообщите ему номер вашего заказа.</p>';$('main').before(banner);}
+ if(banner){banner.hidden=!(closed||allClosed);if(allClosed)banner.innerHTML='<p class="notice" style="border:2px solid var(--accent);font-size:17px;text-align:center;padding:20px"><b>На сегодня СТОП ❤️</b><br>29 ноября больше не принимаем заказы — ни на доставку, ни на самовывоз.<br>Все ранее оформленные заказы выполняем. Ближайшая дата нового заказа — 30 ноября.</p>';}
  const button=$('#getSeg [data-get="delivery"]'),pickup=$('#getSeg [data-get="pickup"]');
  if(button){button.disabled=closed&&date==='2026-11-29';button.title=button.disabled?'Доступен самовывоз с 15:00':'';}
  let note=$('#holidayPickupNotice');
  if(date==='2026-11-29'&&closed&&$('#orderForm')){
   if(!note){note=document.createElement('p');note.id='holidayPickupNotice';note.className='notice';$('#orderForm').prepend(note);}
-  note.textContent=holidayCapacity.message;note.hidden=false;
+  note.textContent=allClosed?'На 29 ноября приём доставок и самовывозов завершён. Выберите 30 ноября или более позднюю дату.':holidayCapacity.message;note.hidden=false;
   if(getType!=='pickup'&&pickup)pickup.click();
  }else if(note)note.hidden=true;
 }
@@ -4964,7 +4965,7 @@ function renderHolidayWindows(date,list){
  if($('#holidayEveningWindow'))$('#holidayEveningWindow').onclick=()=>{$('#fTime').value='17:00–22:00';recalc();};
 }
 
-function cutoffClosed(date) { const cutoff=(SLOTS.order_cutoffs||{})[date]; return !!cutoff && Date.now()>=Date.parse(cutoff); }
+function cutoffClosed(date) { if(date==='2026-11-29')return true; const cutoff=(SLOTS.order_cutoffs||{})[date]; return !!cutoff && Date.now()>=Date.parse(cutoff); }
 function slotList(date, sum) {
   if(date==='2026-11-29'&&getType!=='pickup'&&holidayCapacity?.closed)return [];
   if(cutoffClosed(date)) return [];

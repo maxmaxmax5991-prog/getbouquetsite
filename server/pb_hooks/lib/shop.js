@@ -548,7 +548,7 @@ function loadExtra(s, pickup) {
   return extra > 0 ? Math.min(600, extra) : 0;
 }
 
-function orderDayClosed(day) { return String(day).slice(0,10)==="2026-11-28" && Date.now()>=Date.parse("2026-11-28T13:20:00Z"); }
+function orderDayClosed(day) { return String(day).slice(0,10)==="2026-11-29" || (String(day).slice(0,10)==="2026-11-28" && Date.now()>=Date.parse("2026-11-28T13:20:00Z")); }
 function slotRules(s) {
   // Время сборки отдаём БЕЗ прибавки, а прибавку — отдельными числами: у доставки
   // и самовывоза она своя. Складывает их prepFor (на сервере) и prepMin (на сайте),
@@ -568,7 +568,7 @@ function slotRules(s) {
     min: +s.get("slot_min") || 60,
     pickup_from_by_date: { '2026-11-29': '15:00' },
     morning_close_at: '2026-11-28T14:00:00Z',
-    order_cutoffs: { "2026-11-28": "2026-11-28T13:20:00Z" },
+    order_cutoffs: { "2026-11-28": "2026-11-28T13:20:00Z", "2026-11-29": "2026-11-29T00:00:00Z" },
     by_date: { '2026-11-29': ['17:00–22:00'] },
     closed_windows_by_date: { '2026-11-29': ['08:00–13:00','13:00–18:00'] },
     hourly_by_date: {}, // New hourly deliveries for November 29 are closed.
@@ -629,7 +629,7 @@ function slotsFor(s, dateIso, sum, graceMin, pickup, ready, express, fromMin, ho
 
 // Что не так с выбранным интервалом: пустая строка — всё в порядке.
 function slotProblem(s, dateIso, sum, label, pickup, ready, express, fromMin) {
-  if (orderDayClosed(dateIso)) return "Приём заказов на сегодня закрыт в 16:20. Ближайшая дата — 29 ноября.";
+  if (orderDayClosed(dateIso)) return "Приём заказов на выбранную дату закрыт. Ближайшая доступная дата — 30 ноября.";
   const r = slotRules(s);
   if (pickup && dateIso === "2026-11-29" && /^\d{2}:\d{2}$/.test(String(label))) {
     return slotsFor(s,dateIso,sum,20,true,ready,express,fromMin).includes(String(label)) ? "" : "Выберите время, когда заберёте букет.";
@@ -746,7 +746,7 @@ function mothersDayLengthProblem(app, date, p, len) {
 function prepareOrder(app, rec) {
   const s = settings(app);
   const fail = (msg) => { throw new BadRequestError(msg); };
-  if (orderDayClosed(rec.get("date"))) fail("Приём заказов на сегодня закрыт в 16:20. Выберите 29 ноября или более позднюю дату.");
+  if (orderDayClosed(rec.get("date"))) fail("На 29 ноября приём доставок и самовывозов завершён. Выберите 30 ноября или более позднюю дату.");
   if (!s.get("accepting")) fail("Сейчас мы не принимаем заказы. Позвоните нам, пожалуйста.");
 
   // Согласие на обработку данных проверяем ЗДЕСЬ, а не только галочкой в
