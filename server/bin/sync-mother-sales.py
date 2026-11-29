@@ -78,7 +78,7 @@ def reconcile_site_orders(client,db,orders):
    issues.append({'site_id':site['id'],'number':site['number'],'ms_id':mid,'reason':'Связанный документ не подтверждён: другой склад, организация или заказ.'});continue
   cl=classify(order);details=delivery_details(order)
   projections.append({'site_id':site['id'],'number':site['number'],'ms_id':mid,'date':str(order.get('deliveryPlannedMoment')or'')[:10],
-   'cancelled':not cl['counted']and cl['reason']=='Отменён','pickup':cl['pickup'],'paid':cl['paid'],'state':cl['state'],
+   'ms_updated':order.get('updated',''),'cancelled':not cl['counted']and cl['reason']=='Отменён','pickup':cl['pickup'],'paid':cl['paid'],'state':cl['state'],
    'store_id':(order.get('store')or{}).get('meta',{}).get('href','').rstrip('/').split('/')[-1],
    'interval':details['interval'],'local_date':site['date'],'local_delivery_type':site['delivery_type'],'local_interval':site['interval']})
  return projections,issues
@@ -155,7 +155,7 @@ def build(client,db):
   planned=str(order.get('deliveryPlannedMoment',''))[:10]
   if planned not in (TODAY,DAY):raise RuntimeError('Upstream returned incorrect planned day')
   if planned==TODAY and str(order.get('created')or'')<TODAY_FROM:continue
-  cl=classify(order);doc={'store_id':(order.get('store')or{}).get('meta',{}).get('href','').split('/')[-1],'id':order['id'],'number':order['name'],'channel':ch.get('name',''),'channel_id':ch.get('id'),'date':order['deliveryPlannedMoment'],'total':float(order.get('sum',0))/100,**cl,**delivery_details(order)};docs.append(doc)
+  cl=classify(order);doc={'ms_updated':order.get('updated',''),'store_id':(order.get('store')or{}).get('meta',{}).get('href','').split('/')[-1],'id':order['id'],'number':order['name'],'channel':ch.get('name',''),'channel_id':ch.get('id'),'date':order['deliveryPlannedMoment'],'total':float(order.get('sum',0))/100,**cl,**delivery_details(order)};docs.append(doc)
   if not cl['counted']:continue
   if not cl['pickup'] and planned==DAY:doc.update(geocode_cached(doc['address'],geokey,geodata))
   else:doc.update(lat=0,lon=0,geo_error='')
@@ -165,6 +165,51 @@ def build(client,db):
  gtemp=geopath.with_suffix('.tmp');gtemp.write_text(json.dumps(geodata,ensure_ascii=False));gtemp.chmod(0o600);gtemp.replace(geopath)
  temp=cache.with_suffix('.tmp');temp.write_text(json.dumps(stored,ensure_ascii=False));temp.chmod(0o600);temp.replace(cache)
  return {'day':DAY,'site_orders':site_orders,'site_issues':site_issues,'store':{'id':STORE_ID,'name':'Москва 01 + Москва 02'},'stores':[{'id':sid,'name':STORE_NAMES[sid]}for sid in STORE_IDS],'today_from':TODAY_FROM,'today_documents':[d for d in docs if str(d['date'])[:10]==TODAY],'today_items':[i for i in items if i.get('today_consumption')],'documents':[d for d in docs if str(d['date'])[:10]==DAY],'items':[i for i in items if not i.get('today_consumption')],'products':list(externalmeta.values()),'unmatched':issues,'channels':[{'id':c['id'],'name':c['name']}for c in selected],'excluded_site':duplicates,'updated_at':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+
+def delivery_done(state):
+ return str(state or '').strip().lower().replace('ё','е') in ('доставлен','завершен','выдан')
+
+def enrich_delivery_history(client,payload,max_calls=8,workers=1):
+ """Persist only completion audit timestamps, never mutate MoySklad orders."""
+ import concurrent.futures
+ cache=pathlib.Path('/opt/venikoff/backups/mother-reserve-20261129/delivery-completion-history.json')
+ lock=open(str(cache)+'.lock','a')
+ try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ except BlockingIOError:return
+ try:
+  try:stored=json.loads(cache.read_text())
+  except (FileNotFoundError,ValueError):stored={}
+  docs=payload.get('site_orders',[])+payload.get('documents',[])
+  todo={}
+  now=time.time()
+  for d in docs:
+   if d.get('pickup') or not delivery_done(d.get('state')):continue
+   mid=d.get('ms_id') or d.get('id');version=d.get('ms_updated','')+'|'+d.get('state','');old=stored.get(mid,{})
+   if old.get('version')==version and (old.get('completed_at') or now-old.get('checked',0)<180):continue
+   todo[mid]=(mid,version)
+  def fetch(item):
+   mid,version=item
+   result={'version':version,'checked':time.time(),'completed_at':'','error':''}
+   try:
+    events=client.all('/entity/customerorder/'+mid+'/audit')
+    completions=[e.get('moment','') for e in events if delivery_done(((((e.get('diff')or{}).get('state')or{}).get('newValue'))or{}).get('name')) and not delivery_done(((((e.get('diff')or{}).get('state')or{}).get('oldValue'))or{}).get('name'))]
+    if completions:
+     result['completed_at']=max(completions).replace(' ','T')+'+03:00'
+    else:result['error']='В истории нет перехода в завершённый статус'
+   except Exception as e:result['error']='История завершения временно недоступна'
+   time.sleep(.15)
+   return mid,result
+  items=list(todo.values())[:max_calls]
+  with concurrent.futures.ThreadPoolExecutor(max_workers=workers)as pool:
+   for mid,value in pool.map(fetch,items):stored[mid]=value
+  for d in docs:
+   mid=d.get('ms_id') or d.get('id');old=stored.get(mid,{})
+   version=d.get('ms_updated','')+'|'+d.get('state','')
+   if delivery_done(d.get('state')) and old.get('version')==version:
+    d['completed_at']=old.get('completed_at','');d['completion_error']=old.get('error','')
+  temp=cache.with_suffix('.tmp');temp.write_text(json.dumps(stored,ensure_ascii=False));temp.chmod(0o600);temp.replace(cache)
+ finally:lock.close()
+
 def main():
  lock=open('/opt/venikoff/backups/mother-reserve-20261129/sales-sync.lock','a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
  db=sqlite3.connect('/opt/venikoff/pb/pb_data/data.db',timeout=30);db.row_factory=sqlite3.Row
@@ -172,6 +217,7 @@ def main():
  now=datetime.datetime.now(datetime.timezone.utc).isoformat()
  try:
   payload=build(Client(token),db)
+  enrich_delivery_history(Client(token),payload)
   with db:
    db.execute("INSERT INTO occasion_sales_snapshots(day,payload,updated,last_error,attempted) VALUES(?,?,?,'',?) ON CONFLICT(day) DO UPDATE SET payload=excluded.payload,updated=excluded.updated,last_error='',attempted=excluded.attempted",(DAY,json.dumps(payload,ensure_ascii=False),now,now))
   print(json.dumps({'documents':len(payload['documents']),'counted':sum(d['counted']for d in payload['documents']),'items':len(payload['items']),'unmatched':len(payload['unmatched']),'excluded_site':payload['excluded_site']},ensure_ascii=False))

@@ -1525,7 +1525,7 @@ $('#motherSubtabs').addEventListener('click',e=>{const b=e.target.closest('[data
 let motherReportTimer, motherPurchaseRows = [];
 
 function readinessStage(state,pickup,fallback){
- if(['Доставлен','Выдан','Завершен','Завершён'].includes(state))return 'done';
+ if(['Доставлен','Выдан','Завершен','Завершён','Самовывоз Завершен','Самовывоз Завершён'].includes(state))return 'done';
  if(['Отправлен','Отгружен','В пути','Доставляется'].includes(state))return pickup?'done':'transit';
  if(['Ожидает отправку','Готов к самовывозу'].includes(state))return 'waiting';
  if(!state){if(fallback==='done')return 'done';if(fallback==='delivering')return pickup?'done':'transit';return 'unknown';}
@@ -1544,20 +1544,29 @@ function readinessOverdue(rows,index,pickup,syncedAt){
  if(Date.now()<deadline)return null;
  if(!syncedAt||Date.parse(syncedAt)<deadline)return {pending:true,pickup};
  const remaining=rows.filter(o=>o.stage!=='done').length;
- return {pending:false,pickup,total:rows.length,remaining,percent:rows.length?Math.round(remaining/rows.length*1000)/10:0};
+ let lateCompleted=0,unknown=0;
+ if(!pickup)for(const o of rows.filter(o=>o.stage==='done')){
+  const times=String(o.interval||'').match(/\d{1,2}:[0-5]\d/g)||[];
+  const end=times.length?Date.parse('2026-11-29T'+times[times.length-1].padStart(5,'0')+':00+03:00'):NaN;
+  const completed=Date.parse(o.completed_at||'');
+  if(!Number.isFinite(completed)||!Number.isFinite(end)){unknown++;continue;}
+  if(completed>end)lateCompleted++;
+ }
+ const lateTotal=remaining+(pickup?0:lateCompleted);
+ return {pending:false,pickup,total:rows.length,remaining,late_completed:lateCompleted,late_total:lateTotal,unknown,percent:rows.length?Math.round(lateTotal/rows.length*1000)/10:0};
 }
 function readinessOverdueHtml(x){
  if(!x)return '';
  if(x.pending)return '<p style="font-size:12px;color:#9b6b21">Интервал завершён. Ожидаем синхронизацию МС после его окончания.</p>';
- return '<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:'+(x.remaining?'#fff0ed':'#eef8f1')+';color:'+(x.remaining?'#a03b30':'#27734d')+';font-size:13px"><b>'+(x.pickup?'Не забрали':'Опоздания сейчас')+': '+x.percent+'% · '+x.remaining+' из '+x.total+'</b><br><small>'+(x.pickup?'Нет отметки «Выдан».':'Ещё не отмечены доставленными. Завершённые с опозданием здесь не учтены.')+'</small></div>';
+ return '<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:'+(x.late_total?'#fff0ed':'#eef8f1')+';color:'+(x.late_total?'#a03b30':'#27734d')+';font-size:13px"><b>'+(x.pickup?'Не забрали':'Опоздания')+': '+(x.unknown?'не менее ':'')+x.percent+'% · '+x.late_total+' из '+x.total+'</b><br><small>'+(x.pickup?'Нет отметки «Выдан».':'Доставлены с опозданием: '+x.late_completed+' · ещё не доставлены: '+x.remaining+'. Считаем по времени завершения в МС.'+(x.unknown?' История завершения ещё не подтверждена у '+x.unknown+' заказов.':''))+'</small></div>';
 }
 function motherReadinessRows(r,view){
  const states=new Map((r.department?.site_orders||[]).map(o=>[o.site_id,o]));
  const done=new Set(['Ожидает отправку','Готов к самовывозу','Отправлен','Отгружен','Доставлен']);
  const rows=(r.site_orders||[]).map(o=>{
   const m=states.get(o.id),verified=m&&m.ms_id===o.ms_id;
-  return {id:o.id,store_id:verified?(m.store_id||''):'',source:'site',pickup:o.delivery_type==='pickup',interval:o.interval||'Без времени',stage:readinessStage(verified?m.state:'',o.delivery_type==='pickup',o.status),ready:['waiting','transit','done'].includes(readinessStage(verified?m.state:'',o.delivery_type==='pickup',o.status))};
- }).concat((r.department?.documents||[]).filter(o=>o.counted).map(o=>({id:'ms:'+o.id,store_id:o.store_id||'',source:'department',pickup:o.pickup,interval:o.interval||'Без времени',stage:readinessStage(o.state,!!o.pickup),ready:['waiting','transit','done'].includes(readinessStage(o.state,!!o.pickup))})));
+  return {id:o.id,store_id:verified?(m.store_id||''):'',completed_at:verified?(m.completed_at||''):'',source:'site',pickup:o.delivery_type==='pickup',interval:o.interval||'Без времени',stage:readinessStage(verified?m.state:'',o.delivery_type==='pickup',o.status),ready:['waiting','transit','done'].includes(readinessStage(verified?m.state:'',o.delivery_type==='pickup',o.status))};
+ }).concat((r.department?.documents||[]).filter(o=>o.counted).map(o=>({id:'ms:'+o.id,store_id:o.store_id||'',completed_at:o.completed_at||'',source:'department',pickup:o.pickup,interval:o.interval||'Без времени',stage:readinessStage(o.state,!!o.pickup),ready:['waiting','transit','done'].includes(readinessStage(o.state,!!o.pickup))})));
  return rows.filter(o=>view==='all'||o.source===view);
 }
 
