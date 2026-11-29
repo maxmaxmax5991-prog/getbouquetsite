@@ -4815,7 +4815,7 @@ let hourlySlot = false;
 
 let holidayCapacity=DEL?.day_capacity||null,holidayCapacityAt=0,holidayCapacityRequest=null;
 function applyHolidayDeliveryCapacity(){
- const closed=!!holidayCapacity?.closed,date=$('#fDate')?.value;
+ const closed=mskToday()==='2026-11-29'&&!!holidayCapacity?.closed,date=$('#fDate')?.value;
  const allClosed=mskToday()==='2026-11-29';
  let banner=$('#holidayDeliveryClosed');
  if((closed||allClosed)&&!banner){banner=document.createElement('div');banner.id='holidayDeliveryClosed';banner.className='wrap';banner.innerHTML='<p class="notice" style="border:1px solid var(--accent);font-size:15px"><b>Доставки на 29 ноября больше не принимаем.</b><br>Самовывоз с 15:00. Можете прислать Яндекс Курьера — сообщите ему номер вашего заказа.</p>';$('main').before(banner);}
