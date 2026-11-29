@@ -1524,13 +1524,28 @@ $('#motherSubtabs').addEventListener('click',e=>{const b=e.target.closest('[data
 
 let motherReportTimer, motherPurchaseRows = [];
 
+function readinessStage(state,pickup,fallback){
+ if(['Доставлен','Выдан','Завершен','Завершён'].includes(state))return 'done';
+ if(['Отправлен','Отгружен','В пути','Доставляется'].includes(state))return pickup?'done':'transit';
+ if(['Ожидает отправку','Готов к самовывозу'].includes(state))return 'waiting';
+ if(!state){if(fallback==='done')return 'done';if(fallback==='delivering')return pickup?'done':'transit';return 'unknown';}
+ return 'assembly';
+}
+function readinessSectors(rows,pickup){
+ const defs=pickup?[['assembly','Сборка','#c18b36'],['waiting','Готов к самовывозу','#8761b0'],['done','Выдан','#2b8b73']]:[['assembly','Сборка','#c18b36'],['waiting','Ожидает отправку','#8761b0'],['transit','В пути','#3289bd'],['done','Доставлен','#2b8b73']];
+ if(rows.some(o=>o.stage==='unknown'))defs.push(['unknown','Статус не подтверждён','#92929c']);
+ return defs.map(([key,label,color])=>({key,label,color,count:rows.filter(o=>o.stage===key).length,percent:rows.length?Math.round(rows.filter(o=>o.stage===key).length/rows.length*1000)/10:0}));
+}
+function readinessSectorHtml(sectors){
+ return '<div style="display:flex;height:14px;border-radius:8px;overflow:hidden;background:#eee;margin:10px 0">'+sectors.map(s=>'<span title="'+s.label+': '+s.count+'" style="width:'+s.percent+'%;background:'+s.color+'"></span>').join('')+'</div><div style="display:flex;flex-wrap:wrap;gap:8px 14px;font-size:12px;line-height:1.6">'+sectors.map(s=>'<span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+s.color+';margin-right:5px"></i>'+s.label+': <b>'+s.count+'</b> · '+s.percent+'%</span>').join('')+'</div>';
+}
 function motherReadinessRows(r,view){
  const states=new Map((r.department?.site_orders||[]).map(o=>[o.site_id,o]));
  const done=new Set(['Ожидает отправку','Готов к самовывозу','Отправлен','Отгружен','Доставлен']);
  const rows=(r.site_orders||[]).map(o=>{
   const m=states.get(o.id),verified=m&&m.ms_id===o.ms_id;
-  return {id:o.id,store_id:verified?(m.store_id||''):'',source:'site',pickup:o.delivery_type==='pickup',interval:o.interval||'Без времени',ready:verified?done.has(m.state):['photo','delivering','done'].includes(o.status)};
- }).concat((r.department?.documents||[]).filter(o=>o.counted).map(o=>({id:'ms:'+o.id,store_id:o.store_id||'',source:'department',pickup:o.pickup,interval:o.interval||'Без времени',ready:done.has(o.state)})));
+  return {id:o.id,store_id:verified?(m.store_id||''):'',source:'site',pickup:o.delivery_type==='pickup',interval:o.interval||'Без времени',stage:readinessStage(verified?m.state:'',o.delivery_type==='pickup',o.status),ready:verified?done.has(m.state):['photo','delivering','done'].includes(o.status)};
+ }).concat((r.department?.documents||[]).filter(o=>o.counted).map(o=>({id:'ms:'+o.id,store_id:o.store_id||'',source:'department',pickup:o.pickup,interval:o.interval||'Без времени',stage:readinessStage(o.state,!!o.pickup),ready:done.has(o.state)})));
  return rows.filter(o=>view==='all'||o.source===view);
 }
 
@@ -1541,16 +1556,16 @@ function renderMotherReadiness(r){
  let missingTime=0;
  const card=store=>{
   const orders=rows.filter(o=>o.store_id===store.id),count={total:orders.length,ready:orders.filter(o=>o.ready).length};
-  const groups=[false,true].flatMap(pickup=>labels.map((label,index)=>({label,index,pickup,total:0,ready:0})));
+  const groups=[false,true].flatMap(pickup=>labels.map((label,index)=>({label,index,pickup,rows:[],total:0,ready:0})));
   orders.forEach(o=>{
    const times=String(o.interval||'').match(/\d{1,2}:[0-5]\d/g)||[];
    if(!times.length){missingTime++;return;}
    const t=times[times.length-1].split(':').map(Number),end=t[0]*60+t[1];
    if(end>22*60){missingTime++;return;}
-   const index=end<=13*60?0:end<=18*60?1:2,g=groups.find(g=>g.index===index&&g.pickup===!!o.pickup);g.total++;if(o.ready)g.ready++;
+   const index=end<=13*60?0:end<=18*60?1:2,g=groups.find(g=>g.index===index&&g.pickup===!!o.pickup);g.total++;g.rows.push(o);if(o.ready)g.ready++;
   });
   const bars=pickup=>groups.filter(g=>g.pickup===pickup).map(g=>{
-   const p=pct(g);return '<div style="margin:13px 0"><div style="display:flex;justify-content:space-between;gap:10px;font-size:12px"><b>'+g.label+'</b><span>'+g.ready+' / '+g.total+' · <b>'+fmt(p)+'%</b></span></div><div role="progressbar" aria-label="'+esc(store.name+' '+(pickup?'самовывоз ':'доставка ')+g.label)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+p+'" style="height:11px;background:var(--line);border-radius:10px;margin-top:6px;overflow:hidden"><div style="height:100%;width:'+p+'%;background:'+(p>=80?'#2b8b73':p>=40?'#c18b36':'#bb4676')+';border-radius:10px"></div></div></div>';
+   const p=pct(g);return '<div style="margin:18px 0"><div style="display:flex;justify-content:space-between;gap:10px;font-size:12px"><b>'+g.label+'</b><span>'+g.total+' заказов · готово '+fmt(p)+'%</span></div>'+readinessSectorHtml(readinessSectors(g.rows,pickup))+'</div>';
   }).join('');
   return '<section class="md-load-store" style="--store-color:'+(store.name==='Москва 01'?'#bb4676':'#8461bd')+'"><header><div><h3>'+store.name+'</h3><p>Готовность по статусам МоегоСклада</p></div><div><b>'+fmt(pct(count))+'%</b><small>Готово '+count.ready+' из '+count.total+'</small></div></header><h4 style="margin:20px 0 8px">Доставки</h4>'+bars(false)+'<h4 style="margin:22px 0 8px">Самовывозы</h4>'+bars(true)+'</section>';
  };
