@@ -1,0 +1,8 @@
+[Unit]
+Description=Update ordinary manager sales deductions every minute
+[Timer]
+OnBootSec=30
+OnUnitInactiveSec=60
+Unit=venikoff-ordinary-stock.service
+[Install]
+WantedBy=timers.target
