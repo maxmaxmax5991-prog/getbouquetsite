@@ -57,7 +57,7 @@ console.log('PASS: provider syncId stable per operation and distinct across oper
  for(const date of ["2026-11-26","2026-11-29","2027-01-01"]){
   for(const invoice of ["v9999","g9999"]){
    const d=ms.fulfillmentOf(record({delivery_type:"delivery",date,invoice}));
-   assert.equal(d.store,date==="2026-11-29"?"36029ea4-e4b8-11f1-0a80-0c290009e4f4":"3d520ee3-76c1-11f0-0a80-142900354c8e");assert.equal(d.organization,date==="2026-11-29"?"047ab4e2-e4b8-11f1-0a80-1f37000a92f0":"281efedb-76c1-11f0-0a80-0fdb00366fa7");
+   assert.equal(d.store,"3d520ee3-76c1-11f0-0a80-142900354c8e");assert.equal(d.organization,"281efedb-76c1-11f0-0a80-0fdb00366fa7");
    const p=ms.fulfillmentOf(record({delivery_type:"pickup",date,invoice}));
    assert.equal(p.store,"3d520ee3-76c1-11f0-0a80-142900354c8e");assert.equal(p.organization,"281efedb-76c1-11f0-0a80-0fdb00366fa7");
   }
@@ -72,8 +72,8 @@ console.log('PASS: provider syncId stable per operation and distinct across oper
  const ms=load("lib/ms.js",{"shop.js":{settings:()=>settings,jget:(o,k)=>o.get(k),invoiceOf:o=>o.get("invoice"),rub:String,claim:()=>true,unclaim:()=>{}}},{$security:{sha256:s=>crypto.createHash("sha256").update(s).digest("hex")},$http:{send:req=>{if(req.method==="POST"){bodies.push(JSON.parse(req.body));return{statusCode:200,json:{id:"created-"+bodies.length}};}return{statusCode:200,json:{rows:[{id:"customer"}]}};}}});
  const app={findRecordById:(name)=>name==="products"?product:record({slug:"single"}),save:()=>{},db:()=>({newQuery:()=>({bind:()=>({execute:()=>{}})})})};
  for(const kind of ["delivery","pickup"]){const o=record({id:kind,invoice:"v-test",number:1,date:"2026-11-29",interval:"08:00–13:00",delivery_type:kind,payment_method:"card",payment_status:kind==="pickup"?"unpaid":"paid",phone:"79990000000",items:[{id:"rose",label:"40-25",qty:1,price:2490}],delivery_price:0});assert(ms.pushOrder(app,o).ok);}
- assert.equal(bodies.length,2);assert(bodies[0].store.meta.href.endsWith("/36029ea4-e4b8-11f1-0a80-0c290009e4f4"));assert(bodies[0].organization.meta.href.endsWith("/047ab4e2-e4b8-11f1-0a80-1f37000a92f0"));assert(bodies[1].store.meta.href.endsWith("/3d520ee3-76c1-11f0-0a80-142900354c8e"));assert(bodies[1].organization.meta.href.endsWith("/281efedb-76c1-11f0-0a80-0fdb00366fa7"));
- console.log("PASS: real pushOrder request body pairs delivery warehouse/organization 02 and pickup 01");
+ assert.equal(bodies.length,2);assert(bodies[0].store.meta.href.endsWith("/3d520ee3-76c1-11f0-0a80-142900354c8e"));assert(bodies[0].organization.meta.href.endsWith("/281efedb-76c1-11f0-0a80-0fdb00366fa7"));assert(bodies[1].store.meta.href.endsWith("/3d520ee3-76c1-11f0-0a80-142900354c8e"));assert(bodies[1].organization.meta.href.endsWith("/281efedb-76c1-11f0-0a80-0fdb00366fa7"));
+ console.log("PASS: real pushOrder request body pairs all new orders with warehouse/organization 01");
 }
 
 // Foreign display numbers must not adopt or modify another store's order.
