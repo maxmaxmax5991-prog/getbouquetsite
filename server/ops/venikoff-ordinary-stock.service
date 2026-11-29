@@ -1,0 +1,11 @@
+[Unit]
+Description=Deduct new manager sales from ordinary free website stock
+After=network-online.target venikoff-pb.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/venikoff/bin/sync-ordinary-stock.py
+TimeoutStartSec=180
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/venikoff/pb/pb_data /opt/venikoff/backups/ordinary-stock-20261129
