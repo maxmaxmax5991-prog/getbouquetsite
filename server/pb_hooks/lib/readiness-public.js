@@ -1,3 +1,15 @@
+function readinessOverdue(rows,index,pickup,syncedAt){
+ const deadline=Date.parse('2026-11-29T'+['13:00','18:00','22:00'][index]+':00+03:00');
+ if(Date.now()<deadline)return null;
+ if(!syncedAt||Date.parse(syncedAt)<deadline)return {pending:true,pickup};
+ const remaining=rows.filter(o=>o.stage!=='done').length;
+ return {pending:false,pickup,total:rows.length,remaining,percent:rows.length?Math.round(remaining/rows.length*1000)/10:0};
+}
+function readinessOverdueHtml(x){
+ if(!x)return '';
+ if(x.pending)return '<p style="font-size:12px;color:#9b6b21">Интервал завершён. Ожидаем синхронизацию МС после его окончания.</p>';
+ return '<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:'+(x.remaining?'#fff0ed':'#eef8f1')+';color:'+(x.remaining?'#a03b30':'#27734d')+';font-size:13px"><b>'+(x.pickup?'Не забрали':'Опоздания сейчас')+': '+x.percent+'% · '+x.remaining+' из '+x.total+'</b><br><small>'+(x.pickup?'Нет отметки «Выдан».':'Ещё не отмечены доставленными. Завершённые с опозданием здесь не учтены.')+'</small></div>';
+}
 function readinessStage(state,pickup,fallback){
  if(['Доставлен','Выдан','Завершен','Завершён'].includes(state))return 'done';
  if(['Отправлен','Отгружен','В пути','Доставляется'].includes(state))return pickup?'done':'transit';
@@ -28,6 +40,6 @@ function summary(r,view){
  const rows=rowsFor(r,view),stores=[{id:'3d520ee3-76c1-11f0-0a80-142900354c8e',name:'Москва 01'},{id:'36029ea4-e4b8-11f1-0a80-0c290009e4f4',name:'Москва 02'}];
  const labels=['До 13:00','13:00–18:00','18:00–22:00'],count=rows=>{const ready=rows.filter(o=>o.ready).length;return{delivery_sectors:readinessSectors(rows.filter(o=>!o.pickup),false),pickup_sectors:readinessSectors(rows.filter(o=>o.pickup),true),total:rows.length,ready,percent:rows.length?Math.round(ready/rows.length*1000)/10:0};};
  const band=o=>{const ts=String(o.interval||'').match(/\d{1,2}:[0-5]\d/g)||[];if(!ts.length)return -1;const t=ts[ts.length-1].split(':').map(Number),m=t[0]*60+t[1];return m<=780?0:m<=1080?1:m<=1320?2:-1;};
- return {day:'2026-11-29',updated_at:r.updated_at,synced_at:r.department?.updated_at,stale:!!(r.department?.stale||r.department?.last_error),total:count(rows),unknown_store:rows.filter(o=>!stores.some(s=>s.id===o.store_id)).length,stores:stores.map(s=>{const os=rows.filter(o=>o.store_id===s.id);return{name:s.name,...count(os),delivery:count(os.filter(o=>!o.pickup)),pickup:count(os.filter(o=>o.pickup)),bands:labels.map((label,i)=>({label,...count(os.filter(o=>band(o)===i)),delivery:count(os.filter(o=>band(o)===i&&!o.pickup)),pickup:count(os.filter(o=>band(o)===i&&o.pickup))})),unknown_time:os.filter(o=>band(o)<0).length};})};
+ return {day:'2026-11-29',updated_at:r.updated_at,synced_at:r.department?.updated_at,stale:!!(r.department?.stale||r.department?.last_error),total:count(rows),unknown_store:rows.filter(o=>!stores.some(s=>s.id===o.store_id)).length,stores:stores.map(s=>{const os=rows.filter(o=>o.store_id===s.id);return{name:s.name,...count(os),delivery:count(os.filter(o=>!o.pickup)),pickup:count(os.filter(o=>o.pickup)),bands:labels.map((label,i)=>({label,...count(os.filter(o=>band(o)===i)),delivery:count(os.filter(o=>band(o)===i&&!o.pickup)),pickup:count(os.filter(o=>band(o)===i&&o.pickup)),delivery_overdue:readinessOverdue(os.filter(o=>band(o)===i&&!o.pickup),i,false,r.department?.updated_at),pickup_overdue:readinessOverdue(os.filter(o=>band(o)===i&&o.pickup),i,true,r.department?.updated_at)})),unknown_time:os.filter(o=>band(o)<0).length};})};
 }
 module.exports={summary};
