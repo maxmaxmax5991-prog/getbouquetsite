@@ -169,7 +169,7 @@ def build(client,db):
 def delivery_done(state):
  return str(state or '').strip().lower().replace('ё','е') in ('доставлен','завершен','выдан')
 
-def enrich_delivery_history(client,payload,max_calls=8,workers=1):
+def enrich_delivery_history(client,payload,max_calls=40,workers=2,budget_seconds=45):
  """Persist only completion audit timestamps, never mutate MoySklad orders."""
  import concurrent.futures
  cache=pathlib.Path('/opt/venikoff/backups/mother-reserve-20261129/delivery-completion-history.json')
@@ -187,8 +187,10 @@ def enrich_delivery_history(client,payload,max_calls=8,workers=1):
    mid=d.get('ms_id') or d.get('id');version=d.get('ms_updated','')+'|'+d.get('state','');old=stored.get(mid,{})
    if old.get('version')==version and (old.get('completed_at') or now-old.get('checked',0)<180):continue
    todo[mid]=(mid,version)
+  deadline=time.monotonic()+budget_seconds
   def fetch(item):
    mid,version=item
+   if time.monotonic()>deadline:return mid,None
    result={'version':version,'checked':time.time(),'completed_at':'','error':''}
    try:
     events=client.all('/entity/customerorder/'+mid+'/audit')
@@ -201,7 +203,8 @@ def enrich_delivery_history(client,payload,max_calls=8,workers=1):
    return mid,result
   items=list(todo.values())[:max_calls]
   with concurrent.futures.ThreadPoolExecutor(max_workers=workers)as pool:
-   for mid,value in pool.map(fetch,items):stored[mid]=value
+   for mid,value in pool.map(fetch,items):
+    if value is not None:stored[mid]=value
   for d in docs:
    mid=d.get('ms_id') or d.get('id');old=stored.get(mid,{})
    version=d.get('ms_updated','')+'|'+d.get('state','')
