@@ -2,9 +2,9 @@
 """Deduct only new non-site customer orders from the owner's free stock baseline."""
 import sqlite3,json,pathlib,datetime,fcntl,importlib.util,re,collections,urllib.parse,time
 ROOT=pathlib.Path('/opt/venikoff/backups/ordinary-stock-20261129')
-def main():
+def main(config_override=None,preview_path=None):
  lock=open(ROOT/'sync.lock','a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
- cfg=json.loads((ROOT/'config.json').read_text());batch=cfg['batch'];db=sqlite3.connect('/opt/venikoff/pb/pb_data/data.db',timeout=30);db.row_factory=sqlite3.Row
+ cfg=config_override if config_override is not None else json.loads((ROOT/'config.json').read_text());batch=cfg['batch'];db=sqlite3.connect('/opt/venikoff/pb/pb_data/data.db',timeout=30);db.row_factory=sqlite3.Row
  sp=importlib.util.spec_from_file_location('sales','/opt/venikoff/bin/sync-mother-sales.py');sales=importlib.util.module_from_spec(sp);sp.loader.exec_module(sales)
  client=sales.Client(db.execute('select ms_token from settings limit 1').fetchone()[0]);orders={}
  for sid in cfg['warehouses']:
@@ -51,6 +51,9 @@ def main():
    if len(rows)<o.get('positions',{}).get('meta',{}).get('size',0):rows=client.all('/entity/customerorder/'+oid+'/positions',{'expand':'assortment'})
    for x in rows:add(x['assortment'],float(x['quantity']),out,o['name'])
   current[oid]=dict(out)
+ if preview_path is not None:
+  pathlib.Path(preview_path).write_text(json.dumps({'current':current,'issues':issues,'scanned':len(orders)},ensure_ascii=False))
+  return
  # Baseline may have been replaced while reading MoySklad: never apply an old batch to new counts.
  assert json.loads((ROOT/'config.json').read_text())['batch']==batch,'Baseline changed'
  previous={r['order_id']:json.loads(r['payload'])for r in db.execute('select order_id,payload from ordinary_sales_applied where batch=?',(batch,))};delta=collections.Counter()
