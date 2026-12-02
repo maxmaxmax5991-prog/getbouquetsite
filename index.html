@@ -1100,6 +1100,7 @@ body.mother-route .top .icon-btn{background:#fffaf6;color:#503b3a;border-color:#
 body.mother-route .top .icon-btn:hover{background:#f4e6df;border-color:#a83e65}
 
 .mother-card-stock{margin:10px 14px 14px;padding:10px 12px;border-radius:12px;background:#f6edf0;color:#78384d;font-size:12px;line-height:1.45;font-weight:700;font-variant-numeric:tabular-nums}
+ .field-error{display:block;color:var(--sale);font-size:12px;line-height:1.45;margin-top:5px;font-weight:500}.field-error[hidden]{display:none}.form input[aria-invalid="true"],.form select[aria-invalid="true"]{border-color:var(--sale)}
 </style>
 </head>
 <body>
@@ -4632,7 +4633,7 @@ function renderCart() {
         <label class="unknown-address-choice" id="unknownAddressChoice"><input type="checkbox" id="fUnknownAddress" name="unknown_address"><span><b>Не знаю адрес — уточните у получателя</b><small>Доставка — 700 ₽. Если потребуется доплата, вам придёт ссылка на оплату.</small></span></label>
         <label for="fRecipientPhone" id="recipientPhoneBox" hidden>Телефон получателя<input id="fRecipientPhone" name="recipient_phone" type="tel" placeholder="+7 900 000-00-00" pattern="[\\-+0-9 \\(\\)]{10,}" maxlength="40" disabled></label>
         <div id="addrBox">
-          <label for="fStreet" class="sugg-wrap">Улица<input id="fStreet" name="street" required autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="streetSugg" placeholder="Начните вводить улицу" maxlength="200"><ul class="sugg" id="streetSugg" role="listbox" hidden></ul></label>
+          <label for="fStreet" class="sugg-wrap">Улица<input id="fStreet" name="street" required autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="streetSugg" placeholder="Например: Тверская, д. 14" maxlength="200"><ul class="sugg" id="streetSugg" role="listbox" hidden></ul></label>
           <div class="three">
             <label for="fHouse">Дом<input id="fHouse" name="house" required placeholder="14" maxlength="20"></label>
             <label for="fBlock">Корпус<input id="fBlock" name="block" placeholder="1" maxlength="20"></label>
@@ -4669,7 +4670,7 @@ ${payChoice()}
           <label class="chk"><input type="checkbox" id="fAds" name="ads">
             <span>Хочу получать новости и предложения. Необязательно, отписаться можно в любой момент</span></label>
         </div>
-        <p class="demo-note" id="fErr" style="color:var(--sale);font-size:13.5px;text-align:left" hidden></p>
+        <p class="demo-note" role="alert" id="fErr" style="color:var(--sale);font-size:13.5px;text-align:left" hidden></p>
       </form>`;
     foot.hidden = false;
     foot.innerHTML = `<div class="total"><span>К оплате<small class="num" id="fDelivery"></small></span><b class="num" id="fTotal">${rub(t.sum)}</b></div>
@@ -4715,6 +4716,7 @@ ${payChoice()}
     prepLogin('#idTg', '#idMax', '#idWait', afterLogin);
     if (PAY && PAY.card) loadWidget();      // пока заполняют форму, окно оплаты уже готово
     bindAddress();
+    prepareCheckoutUX($('#orderForm'));
     $('#fUnknownAddress').onchange = () => { syncUnknownAddress(); recalc(); сохранитьЧерновик(); };
     вернутьЧерновик(false);                 // имя, телефон, адрес — до построения интервалов
     fillIntervals();
@@ -4968,7 +4970,7 @@ function renderHolidayWindows(date,list){
  if($('#holidayEveningWindow'))$('#holidayEveningWindow').onclick=()=>{$('#fTime').value='17:00–22:00';recalc();};
 }
 
-function cutoffClosed(date) { if(date==='2026-11-29')return true; const cutoff=(SLOTS.order_cutoffs||{})[date]; return !!cutoff && Date.now()>=Date.parse(cutoff); }
+function cutoffClosed(date) { if(date==='2026-11-29')return true; const now=mskNow();if(date===now.date&&now.min>toMin(SLOTS.order_until||'19:30'))return true; const cutoff=(SLOTS.order_cutoffs||{})[date]; return !!cutoff && Date.now()>=Date.parse(cutoff); }
 function slotList(date, sum) {
   if(date==='2026-11-29'&&getType!=='pickup'&&holidayCapacity?.closed)return [];
   if(cutoffClosed(date)) return [];
@@ -5120,7 +5122,7 @@ function fillIntervals() {
   const list = closed ? [] : slotList(date, sum);
   const prev = $('#fTime').value;
   $('#fTime').innerHTML = !list.length
-    ? `<option value="">${closed ? 'В этот день не работаем' : 'На сегодня уже не успеем'}</option>`
+    ? `<option value="">${closed ? 'Приём на выбранную дату завершён' : 'На эту дату уже не успеем'}</option>`
     : (date==='2026-11-29'&&getType!=='pickup'?['08:00–13:00','13:00–18:00'].map(l=>`<option disabled value="">${l} · занято 100%</option>`).join(''):'') + list.map(l => `<option value="${l}"${l === prev || (date==='2026-11-29'&&getType!=='pickup'&&l===list[0]) ? ' selected' : ''}>${l}</option>`).join('');
   renderHolidayWindows(date,list);
   const note = $('#timeNote');
@@ -5136,6 +5138,7 @@ function fillIntervals() {
       : пол > 0 ? `В заказе букет, который доставляем с ${hhmm(пол)} — поэтому везём с ${list[0].slice(0, 5)}.`
       : '';
     note.hidden = note.hidden || !note.textContent;
+    if(cutoffClosed(date)){note.hidden=false;note.textContent='Приём заказов на сегодня завершён в 19:30 МСК. Выберите завтрашнюю дату.';}
   }
 }
 function bindPaySeg() {
@@ -5236,29 +5239,27 @@ const loadSuggest = debounce(async () => {
   } catch (_) { suggClose(); }
 }, 250);
 
-const checkAddress = debounce(async () => {
-  if (!(DEL && DEL.km) || getType === 'pickup' || isUnknownAddress()) return;
-  const f = addrFields();
-  addrInfo = null;
-  if (!f.street.trim() || !f.house.trim()) { addrSay('', false); recalc(); return; }
-  addrBusy = true; addrSay('Проверяем адрес…', false); recalc();
-  try {
-    const r = await fetch('/api/shop/address', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...f, sum: totals().sum }) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      fixList = await addrFixes(f); addrSay(d.message || 'Не нашли такой адрес.', true, fixList);
-      // на чём именно спотыкается адрес — по этому видно, где чинить геокодер
-      шаг('addr_fail', (d.message || 'не нашли').slice(0, 60));
-    }
-    else {
-      addrInfo = { km: d.km, price: d.price, zone: d.zone || '' };
-      шаг('addr_ok', `${Math.round(d.km || 0)} км · ${d.price || 0} ₽`);
-      // при расчёте от МКАД покупателю понятнее «внутри МКАД» или «4.1 км за МКАД», чем км от магазина
-      addrSay(`${d.address || ''} · доставка ${d.price ? rub(d.price) : 'бесплатно'}`, false);
-    }
-  } catch (_) { addrSay('Не получилось проверить адрес. Попробуйте ещё раз.', true); }
-  addrBusy = false; recalc();
-}, 600);
+let addressPending=null,addressPendingKey='',addressResolvedKey='',addressRequestId=0;
+function resolveCheckoutAddress(){
+ if(!$('#orderForm')||!(DEL&&DEL.km)||getType==='pickup'||isUnknownAddress())return Promise.resolve();
+ const f=addrFields(),sum=totals().sum,key=JSON.stringify({...f,sum});
+ if(addressPending&&addressPendingKey===key)return addressPending;
+ if(addrInfo&&addressResolvedKey===key)return Promise.resolve();
+ const id=++addressRequestId;addrInfo=null;addrBusy=false;
+ if(!f.street.trim()||!f.house.trim()){addrSay('',false);recalc();return Promise.resolve();}
+ const current=()=>id===addressRequestId&&!!$('#orderForm')&&getType!=='pickup'&&!isUnknownAddress()&&JSON.stringify({...addrFields(),sum:totals().sum})===key;
+ addrBusy=true;addrSay('Проверяем адрес…',false);recalc();addressPendingKey=key;
+ addressPending=(async()=>{
+  try{
+   const response=await fetch('/api/shop/address',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...f,sum})});
+   const d=await response.json().catch(()=>({}));if(!current())return;
+   if(!response.ok){fixList=await addrFixes(f);if(!current())return;addrSay(d.message||'Не нашли такой адрес.',true,fixList);шаг('addr_fail',(d.message||'не нашли').slice(0,60));}
+   else{addrInfo={km:d.km,price:d.price,zone:d.zone||''};addressResolvedKey=key;шаг('addr_ok',Math.round(d.km||0)+' км · '+(d.price||0)+' ₽');addrSay((d.address||'')+' · доставка '+(d.price?rub(d.price):'бесплатно'),false);}
+  }catch(_){if(current())addrSay('Не получилось проверить адрес. Менеджер уточнит стоимость доставки.',true);}
+  finally{if(id===addressRequestId){addrBusy=false;addressPending=null;addressPendingKey='';recalc();}}
+ })();return addressPending;
+}
+const checkAddress=debounce(resolveCheckoutAddress,600);
 
 function bindAddress() {
   const st = $('#fStreet'); if (!st) return;
@@ -5302,9 +5303,10 @@ function syncUnknownAddress() {
 }
 
 function recalc() {
+  if(!$('#orderForm')||!$('#fDelivery')||!$('#fTotal'))return;
   const lengthError = motherCartProblem(($('#fDate') || {}).value);
   if ($('#fErr')) { $('#fErr').textContent = lengthError; $('#fErr').hidden = !lengthError; }
-  if ($('#fSubmit')) $('#fSubmit').disabled = !!(DEL && !DEL.accepting);
+  if ($('#fSubmit')) $('#fSubmit').disabled = !!(DEL && !DEL.accepting) || cutoffClosed($('#fDate')?.value);
   const sum = totals().sum;
   if (getType === 'pickup') { $('#fDelivery').textContent = 'самовывоз'; $('#fTotal').textContent = rub(sum); return; }
   const hourlyRule = (SLOTS.hourly_by_date || {})[($('#fDate') || {}).value];
@@ -5327,9 +5329,76 @@ function recalc() {
   $('#fDelivery').textContent = DEL ? (del ? `букеты ${rub(sum)} + доставка ${rub(del - extra)}` + hourlyText : 'доставка бесплатно') : hourlyText;
   $('#fTotal').textContent = rub(sum + del);
 }
+function normalizeCheckoutPhone(value) {
+ const raw=String(value||'').trim(),digits=raw.replace(/\D/g,'');
+ if(digits.length===11&&/^[78]/.test(digits))return '+7'+digits.slice(1);
+ if(digits.length===10&&digits[0]==='9')return '+7'+digits;
+ return raw;
+}
+function splitCheckoutAddress(value) {
+ const raw=String(value||'').trim();
+ const m=raw.match(/^(.*?)\s*,?\s+(?:дом|д\.)\s*(\d+[а-яa-z\d\/-]*)(?:\s*[, ]\s*(?:корпус|корп\.?|к\.)\s*([\dа-яa-z\/-]+))?\s*$/i)
+  ||raw.match(/^(.*?),\s*(\d+[а-яa-z\d\/-]*)(?:\s*[, ]\s*(?:корпус|корп\.?|к\.)\s*([\dа-яa-z\/-]+))?\s*$/i);
+ return m&&m[1].trim()?{street:m[1].replace(/[,\s]+$/,''),house:m[2],block:m[3]||''}:null;
+}
+function usePastedCheckoutAddress() {
+ const street=$('#fStreet'),house=$('#fHouse');if(!street||!house||house.value.trim())return false;
+ const parts=splitCheckoutAddress(street.value);if(!parts)return false;
+ street.value=parts.street;house.value=parts.house;
+ if(parts.block&&$('#fBlock')&&!$('#fBlock').value)$('#fBlock').value=parts.block;
+ return true;
+}
+function checkoutFieldError(el) {
+ if(!el||!el.willValidate)return '';
+ if(el.required&&el.type!=='checkbox'&&!String(el.value||'').trim())return 'Укажите '+(ИМЯ_ПОЛЯ[el.id]||'поле').toLowerCase()+'.';
+ if(el.type==='tel'){
+  const digits=el.value.replace(/\D/g,'');
+  el.setCustomValidity(el.value.trim()&&(digits.length<10||digits.length>15)?'Проверьте номер: от 10 до 15 цифр.':'');
+ }
+ const v=el.validity;if(v.valid)return '';
+ const name=ИМЯ_ПОЛЯ[el.id]||'поле';
+ if(v.customError)return el.validationMessage;
+ if(v.valueMissing)return el.type==='checkbox'?'Подтвердите согласие на обработку данных.':'Укажите '+name.toLowerCase()+'.';
+ return 'Проверьте поле «'+name+'».';
+}
+function showCheckoutFieldError(el,message) {
+ if(!el.id)return;
+ let note=document.getElementById(el.id+'Error');
+ if(!note){note=document.createElement('small');note.id=el.id+'Error';note.className='field-error';note.setAttribute('aria-live','polite');
+  const label=el.closest('label');if(label&&el.type!=='checkbox')label.append(note);else(el.closest('.chk')||el).after(note);
+  el.setAttribute('aria-describedby',((el.getAttribute('aria-describedby')||'')+' '+note.id).trim());}
+ note.textContent=message;note.hidden=!message;el.setAttribute('aria-invalid',message?'true':'false');
+ (el.closest('label,.chk')||el).classList.toggle('bad',!!message);
+}
+function validateCheckoutForm(form,show) {
+ const errors=[];
+ for(const el of Array.from(form.elements)){
+  const message=checkoutFieldError(el);if(message)errors.push({el,message});
+  if(show||el.dataset.touched)showCheckoutFieldError(el,message);
+ }
+ return errors;
+}
+function prepareCheckoutUX(form) {
+ if(!form||form.dataset.checkoutUx)return;form.dataset.checkoutUx='1';
+ for(const id of ['fPhone','fRecipientPhone']){const el=$('#'+id);if(el){el.removeAttribute('pattern');el.setAttribute('inputmode','tel');}}
+ if($('#fErr'))$('#fErr').setAttribute('role','alert');
+ form.addEventListener('focusout',e=>{
+  const el=e.target;if(!el.matches('input,select,textarea'))return;
+  el.dataset.touched='1';if(el.type==='tel')el.value=normalizeCheckoutPhone(el.value);
+  if(el.id==='fStreet'&&usePastedCheckoutAddress())checkAddress();
+  showCheckoutFieldError(el,checkoutFieldError(el));сохранитьЧерновик();
+ });
+ form.addEventListener('input',e=>{
+  const el=e.target;if(el.dataset.touched||el.getAttribute('aria-invalid')==='true')showCheckoutFieldError(el,checkoutFieldError(el));
+ });
+ const street=$('#fStreet');if(street)street.addEventListener('paste',()=>setTimeout(()=>{if(usePastedCheckoutAddress()){checkAddress();сохранитьЧерновик();}},0));
+}
+
+setInterval(()=>{const form=$('#orderForm'),date=$('#fDate')?.value;if(form&&cutoffClosed(date)&&form.dataset.cutoffShown!==date){form.dataset.cutoffShown=date;fillIntervals();recalc();}},15000);
 cartDlg.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, v = k => { const el = f.elements.namedItem(k); return el ? el.value : ''; };
+  if(f.dataset.checkoutPending==='1')return;
   const err = m => { $('#fErr').textContent = m; $('#fErr').hidden = !m; };
   err('');
   const lengthError = motherCartProblem(v('date'));
@@ -5337,29 +5406,16 @@ cartDlg.addEventListener('submit', async e => {
   // считаем саму попытку: разрыв между «нажал» и «заказ создан» показывает,
   // сколько людей упирается в отказы, а не передумало
   шаг('submit', getType === 'pickup' ? 'самовывоз' : 'доставка');
-  // проверку формы оборачиваем: в некоторых браузерах она может упасть и оборвать оформление заказа
-  let ok = true;
-  try { ok = f.checkValidity(); } catch (_) { ok = true; }
-  if (!ok) {
-    const bad = f.querySelector(':invalid');
-    шаг('refuse', 'не заполнено: ' + ((bad && (bad.name || bad.id)) || 'поле'));
-    // Сафари на айфоне не показывает подсказок формы ВООБЩЕ: reportValidity()
-    // там молчит. Человек жмёт «Подтвердить», и ничего не происходит — кнопка
-    // выглядит сломанной. Чаще всего виновата галочка согласия внизу: за две
-    // недели на неё наткнулись 309 человек, 93 ушли совсем. Поэтому говорим
-    // словами, подсвечиваем виноватое поле и сами к нему прокручиваем.
-    if (bad) {
-      const имя = ИМЯ_ПОЛЯ[bad.id] || 'обязательное поле';
-      err(bad.type === 'checkbox' ? `Поставьте галочку: ${имя}.` : `Заполните поле «${имя}».`);
-      const кого = bad.closest('label, .chk') || bad;
-      кого.classList.add('bad');
-      кого.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      setTimeout(() => кого.classList.remove('bad'), 5000);
-      try { bad.focus({ preventScroll: true }); } catch (_) { try { bad.focus(); } catch (_) {} }
-    } else {
-      try { f.reportValidity(); } catch (_) {}
-    }
-    return;
+  usePastedCheckoutAddress();
+  for(const id of ['fPhone','fRecipientPhone'])if($('#'+id))$('#'+id).value=normalizeCheckoutPhone($('#'+id).value);
+  if(cutoffClosed(v('date'))){fillIntervals();recalc();return err('На сегодня приём завершён в 19:30 МСК. Выберите следующую дату.');}
+  const invalid=validateCheckoutForm(f,true);
+  if(invalid.length){
+    const first=invalid[0],names=invalid.map(x=>ИМЯ_ПОЛЯ[x.el.id]||'поле');
+    шаг('refuse','не заполнено: '+(first.el.name||first.el.id));
+    err(invalid.length===1?first.message:'Проверьте поля: '+[...new Set(names)].join(', ')+'.');
+    first.el.scrollIntoView({block:'center',behavior:reduce?'auto':'smooth'});
+    try{first.el.focus({preventScroll:true});}catch(_){first.el.focus();}return;
   }
   if (!v('time')) { шаг('refuse', 'нет интервалов'); return err('Выберите другую дату — на эту нет свободных интервалов.'); }
   // ВХОД БОЛЬШЕ НЕ ОБЯЗАТЕЛЕН. Он стоял здесь стеной: человек заполнял имя,
@@ -5372,7 +5428,11 @@ cartDlg.addEventListener('submit', async e => {
 
   // при расчёте по километрам заказ уходит только с найденным на карте адресом
   const km = !!(DEL && DEL.km) && getType !== 'pickup' && !isUnknownAddress();
-  if (km && addrBusy) { шаг('refuse', 'адрес ещё проверяется'); return err('Секунду, проверяем адрес.'); }
+  if(km&&(addrBusy||!addrInfo)){
+    const button=$('#fSubmit');f.dataset.checkoutPending='1';button.disabled=true;const label=button.textContent;button.textContent='Проверяем адрес…';
+    try{await resolveCheckoutAddress();}finally{f.dataset.checkoutPending='';if(button.isConnected){button.textContent=label;button.disabled=false;}}
+    if(!f.isConnected)return;
+  }
   // АДРЕС, КОТОРЫЙ НЕ УЗНАЛИ КАРТЫ, БОЛЬШЕ НЕ ОСТАНАВЛИВАЕТ ЗАКАЗ. За две
   // недели сюда упёрлись 160 человек, 41 ушёл совсем. Карты не знают новых
   // домов, апартаментов и половины посёлков; отказывать живому покупателю
@@ -5825,3 +5885,4 @@ loadMe().then(() => { badges(); router(); resumeOrder(); шаг('visit', отк�
 <script src="/winter.js?v=20261124" defer></script>
 </body>
 </html>
+

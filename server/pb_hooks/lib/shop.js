@@ -548,12 +548,17 @@ function loadExtra(s, pickup) {
   return extra > 0 ? Math.min(600, extra) : 0;
 }
 
-function orderDayClosed(day) { return String(day).slice(0,10)==="2026-11-29" || (String(day).slice(0,10)==="2026-11-28" && Date.now()>=Date.parse("2026-11-28T13:20:00Z")); }
+function orderDayClosed(day) {
+ const date=String(day).slice(0,10);
+ if(date==="2026-11-29"||(date==="2026-11-28"&&Date.now()>=Date.parse("2026-11-28T13:20:00Z")))return true;
+ const now=moscowNow();return date===now.date&&now.minutes>19*60+30;
+}
 function slotRules(s) {
   // Время сборки отдаём БЕЗ прибавки, а прибавку — отдельными числами: у доставки
   // и самовывоза она своя. Складывает их prepFor (на сервере) и prepMin (на сайте),
   // оба смотрят в одни и те же числа, разъехаться не могут.
   return {
+    order_until: "19:30",
     from: String(s.get("work_from") || "09:00"),
     to: String(s.get("work_to") || "21:00"),
     till: String(s.get("delivery_to") || s.get("work_to") || "23:00"),
@@ -629,7 +634,7 @@ function slotsFor(s, dateIso, sum, graceMin, pickup, ready, express, fromMin, ho
 
 // Что не так с выбранным интервалом: пустая строка — всё в порядке.
 function slotProblem(s, dateIso, sum, label, pickup, ready, express, fromMin) {
-  if (orderDayClosed(dateIso)) return "Приём заказов на выбранную дату закрыт. Ближайшая доступная дата — 30 ноября.";
+  if (orderDayClosed(dateIso)) return "Приём заказов на выбранную дату завершён. На сегодня принимаем до 19:30 МСК — выберите следующую доступную дату.";
   const r = slotRules(s);
   if (pickup && dateIso === "2026-11-29" && /^\d{2}:\d{2}$/.test(String(label))) {
     return slotsFor(s,dateIso,sum,20,true,ready,express,fromMin).includes(String(label)) ? "" : "Выберите время, когда заберёте букет.";
@@ -746,7 +751,7 @@ function mothersDayLengthProblem(app, date, p, len) {
 function prepareOrder(app, rec) {
   const s = settings(app);
   const fail = (msg) => { throw new BadRequestError(msg); };
-  if (orderDayClosed(rec.get("date"))) fail("На 29 ноября приём доставок и самовывозов завершён. Выберите 30 ноября или более позднюю дату.");
+  if (orderDayClosed(rec.get("date"))) fail("Приём заказов на выбранную дату завершён. На сегодня принимаем до 19:30 МСК — выберите следующую доступную дату.");
   if (!s.get("accepting")) fail("Сейчас мы не принимаем заказы. Позвоните нам, пожалуйста.");
 
   // Согласие на обработку данных проверяем ЗДЕСЬ, а не только галочкой в
