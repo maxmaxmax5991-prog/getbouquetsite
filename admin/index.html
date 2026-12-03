@@ -1388,7 +1388,14 @@ const LENGTHS = [40, 50, 60, 70, 80], COUNTS = [25, 51, 101];
 
 let auth = null;
 try { auth = JSON.parse(localStorage.getItem('vk.admin')); } catch {}
-function toast(t, bad) { const el = $('#toast'); el.textContent = t; el.classList.toggle('bad', !!bad); el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2800); }
+function toast(t, bad) {
+  const dialog=$('#ed');
+  if(bad&&dialog&&dialog.open){
+    let notice=$('#edSaveError');
+    if(!notice){notice=document.createElement('div');notice.id='edSaveError';notice.setAttribute('role','alert');notice.style.cssText='flex-basis:100%;padding:10px 12px;background:#fff0f2;color:#a62340;border-radius:10px;font-size:13px;line-height:1.45';const footer=dialog.querySelector('.ed-f');footer.style.flexWrap='wrap';footer.prepend(notice);}
+    notice.textContent=t;notice.hidden=false;
+  }
+  const el = $('#toast'); el.textContent = t; el.classList.toggle('bad', !!bad); el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2800); }
 
 async function api(path, opts = {}) {
   const headers = opts.body instanceof FormData ? {} : { 'content-type': 'application/json' };
@@ -2290,6 +2297,7 @@ function openEditor(p) {
     parts: Array.isArray(p && p.ms_parts) ? JSON.parse(JSON.stringify(p.ms_parts)) : [],
     partsFor: undefined,
   };
+  if($('#edSaveError'))$('#edSaveError').hidden=true;
   $('#edTitle').textContent = p ? 'Товар' : 'Новый товар';
   $('#eName').value = p ? p.name : '';
   $('#eCat').innerHTML = CATS.map(c => `<option value="${c.id}"${c.id === cat ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
@@ -2693,6 +2701,14 @@ $('#eSave').onclick = safe(async () => {
   $('#ed').close(); toast('Сохранено'); loadProducts();
   return r;
 });
+
+// Save state belongs to this editor; validation remains visible above its buttons.
+const saveProductHandler=$('#eSave').onclick;
+$('#eSave').onclick=async function(...args){
+  if(this.disabled)return;this.disabled=true;const label=this.textContent;this.textContent='Сохраняем…';
+  if($('#edSaveError'))$('#edSaveError').hidden=true;
+  try{return await saveProductHandler.apply(this,args);}finally{this.disabled=false;this.textContent=label;}
+};
 
 /* ---------- разделы каталога ---------- */
 const slugify = s => s.toLowerCase().replace(/[^a-zа-яё0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -6860,6 +6876,7 @@ if (auth) start(); else logout();
 </script>
 </body>
 </html>
+
 
 
 

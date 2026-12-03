@@ -7,6 +7,7 @@ let calls=0,status=200,now=Date.now();
 const body={response:{GeoObjectCollection:{featureMember:[{GeoObject:{Point:{pos:'37.68 55.79'},metaDataProperty:{GeocoderMetaData:{kind:'house',precision:'exact',text:'Москва, тестовый дом'}}}}]}}};
 const fakeDate=class extends Date {static now(){return now;}};
 const app={db:()=>({newQuery(sql){let params={};return {bind(p){params=p;return this;},execute(){return db.prepare(sql.replace(/\{:([^}]+)\}/g,':$1')).run(params);},one(target){const row=db.prepare(sql.replace(/\{:([^}]+)\}/g,':$1')).get(params);if(!row)throw Error('missing');Object.assign(target,row);}}}}),findRecordsByFilter:()=>[{id:'z',get:k=>({radius_km:999,price:500,free_from:10000,name:'Зона'}[k])}]};
+app.auxDB=app.db;
 const sandbox={module:{exports:{}},$app:app,Date:fakeDate,DynamicModel:class {constructor(x){Object.assign(this,x)}},$http:{send(){calls++;return {statusCode:status,json:status===200?body:{message:'rate limited'}}}},$security:{sha256:s=>crypto.createHash('sha256').update(s).digest('hex'),randomString:n=>crypto.randomBytes(n).toString('hex')},sleep(){now+=50},console:{log(){}}};
 vm.runInNewContext(fs.readFileSync(root+'/geo-cache.js','utf8'),sandbox);const cache=sandbox.module.exports;
 const url=q=>'https://geocode-maps.yandex.ru/1.x/?apikey=private&format=json&results=1&lang=ru_RU&ll=37.6173,55.7558&spn=1.2,0.8&geocode='+encodeURIComponent(q);

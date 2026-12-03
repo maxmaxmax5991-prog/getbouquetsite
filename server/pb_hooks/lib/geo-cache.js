@@ -1,6 +1,6 @@
 // Shared persistent cache. Only coordinates/provider responses; delivery prices stay live.
 const NOW = () => Math.floor(Date.now() / 1000);
-function query(sql, params) { return $app.db().newQuery(sql).bind(params || {}); }
+function query(sql, params) { return $app.auxDB().newQuery(sql).bind(params || {}); }
 function read(key) {
   const row = new DynamicModel({payload: '', expires: 0, owner: '', lease_until: 0});
   try { query('SELECT payload, expires, owner, lease_until FROM geo_response_cache WHERE key={:key}', {key}).one(row); return row; }

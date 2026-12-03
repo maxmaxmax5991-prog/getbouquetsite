@@ -153,6 +153,8 @@ function ценаЗаШтуки(t, len, cnt) {
   if (!ступени.length) return null;
   const n = Math.round(+cnt || 0);
   if (n < ступени[0] || n > ступени[ступени.length - 1]) return null;
+  const unitTier=(Array.isArray(t.unit_tiers)?t.unit_tiers:[]).filter(x=>+x.from>0&&+x.from<=n&&+x.price>0).sort((a,b)=>b.from-a.from)[0];
+  if(unitTier)return Math.round(n*+unitTier.price);
   if (prices[n]) return +prices[n];
   let низ = ступени[0], верх = ступени[ступени.length - 1];
   ступени.forEach((x) => { if (x <= n && x > низ) низ = x; if (x >= n && x < верх) верх = x; });
@@ -1307,3 +1309,4 @@ module.exports = {
   isMothersDayPreorder, mothersDayLengthProblem, STATUS, COUNTS, rub, jget, settings, role, can, claim, unclaim, moscowToday, fileUrl, labelText, estimateVariants, variantsOf, priceTables, ценаЗаШтуки, рамкиШтук, catalog, prepareOrder, invoicePrefix, invoiceOf, loadExtra, notifyCustomer, readyOf, fromMinOf, stockOf, stockOk, incomingOf, availAt,
   tg, tgPhoto, clientToken, markBot, siteName, siteUrl, brandOfOrder, adminIds, bossIds, watcherIds, floristIds, floristText, floristKeyboard, orderText, orderKeyboard, notifyOrder, dateRu, whenText, autoDelivery, slotRules, slotsFor, slotProblem, orderDayClosed,
 };
+
