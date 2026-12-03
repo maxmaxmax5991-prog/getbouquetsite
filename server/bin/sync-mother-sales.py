@@ -29,19 +29,26 @@ def delivery_details(order):
  return {'interval':interval,'interval_raw':raw,'address':address}
 def geocode_cached(address,key,cache):
  if not address or not key:return {'lat':0,'lon':0,'geo_error':'Адрес не указан' if not address else 'Геокодирование не настроено'}
- digest=__import__('hashlib').sha256(address.encode()).hexdigest();old=cache.get(digest)
+ digest=__import__('hashlib').sha256(re.sub(r'\s+',' ',address.lower().replace('ё','е')).strip().encode()).hexdigest()
+ old=cache.get(digest)or cache.get(__import__('hashlib').sha256(address.encode()).hexdigest())
  if old and old.get('expires',0)>time.time():return old['result']
+ blocked=cache.get('__provider_backoff',{})
+ if blocked.get('expires',0)>time.time():return {'lat':0,'lon':0,'geo_error':'Карты временно недоступны'}
  query=address if re.search(r'моск|город|область|химки|мытищи|красногорск|балашиха',address,re.I) else 'Москва, '+address
- result={'lat':0,'lon':0,'geo_error':'Адрес требует уточнения'}
+ result={'lat':0,'lon':0,'geo_error':'Адрес требует уточнения'};ttl=86400;status=0
  try:
   url='https://geocode-maps.yandex.ru/1.x/?'+urllib.parse.urlencode({'apikey':key,'format':'json','results':1,'lang':'ru_RU','ll':'37.6173,55.7558','spn':'1.2,0.8','geocode':query})
-  with urllib.request.urlopen(url,timeout=12)as response:data=json.load(response)
+  with urllib.request.urlopen(url,timeout=12)as response:status=response.status;data=json.load(response)
   rows=data['response']['GeoObjectCollection']['featureMember']
   if rows:
    obj=rows[0]['GeoObject'];meta=obj.get('metaDataProperty',{}).get('GeocoderMetaData',{});lon,lat=map(float,obj['Point']['pos'].split())
-   if meta.get('precision')in['exact','number','near']and meta.get('kind')=='house'and abs(lat)<=90 and abs(lon)<=180:result={'lat':lat,'lon':lon,'geo_error':''}
- except Exception:result={'lat':0,'lon':0,'geo_error':'Не удалось определить координаты'}
- cache[digest]={'expires':time.time()+(7*86400 if result['lat']else 3600),'result':result};return result
+   if meta.get('precision')in['exact','number','near']and meta.get('kind')=='house'and abs(lat)<=90 and abs(lon)<=180:result={'lat':lat,'lon':lon,'geo_error':''};ttl=7*86400
+ except Exception as exc:
+  status=getattr(exc,'code',0);ttl=3600 if status in (403,429)else 900
+  result={'lat':0,'lon':0,'geo_error':'Не удалось определить координаты'}
+  if status in (403,429):cache['__provider_backoff']={'expires':time.time()+300}
+  print(json.dumps({'event':'geo-provider','source':'holiday-map','status':status}),flush=True)
+ cache[digest]={'expires':time.time()+ttl,'result':result};return result
 
 class Client:
  def __init__(self,token):self.token=token
@@ -228,6 +235,7 @@ def main():
   with db:db.execute('UPDATE occasion_sales_snapshots SET last_error=?,attempted=? WHERE day=?',('Не удалось получить полный состав заказов МоегоСклада. Сохранён последний успешный расчёт.',now,DAY))
   print('Sales snapshot NOT replaced:',type(e).__name__,str(e)[:200],file=sys.stderr);raise
 if __name__=='__main__':main()
+
 
 
 

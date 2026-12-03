@@ -11,16 +11,7 @@ const enc = (v) => encodeURIComponent(String(v));
 const EXACT = ["exact", "number", "near"];
 
 function get(url) {
-  try {
-    const res = $http.send({ url, method: "GET", timeout: 20 });
-    if (res.statusCode === 403) return { ok: false, error: "Ключ Яндекс.Карт не подошёл или исчерпан лимит." };
-    if (res.statusCode >= 400) return { ok: false, error: `Карты ответили ошибкой ${res.statusCode}.` };
-    if (!res.json) return { ok: false, error: "Карты ответили непонятно." };
-    return { ok: true, data: res.json };
-  } catch (err) {
-    console.log("geo", err);
-    return { ok: false, error: "Нет связи с картами." };
-  }
+  return require(`${__hooks}/lib/geo-cache.js`).get(url);
 }
 
 // Подъезд, этаж, квартира, домофон — то, что картам неинтересно, а курьеру нужно.
@@ -360,3 +351,4 @@ function check(app, s, o, sum) {
 }
 
 module.exports = { geocode, suggest, distanceBySuggest, detailsLine, locate, insideRing, kmFromRing, insideMkad, kmFromMkad, priceFromMkad, bands, distance, priceFor, zonesByRadius, check, addressLine, geoQuery, haversine, origin };
+
