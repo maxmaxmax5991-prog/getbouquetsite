@@ -40,7 +40,7 @@ function ttlFor(id, result) {
 }
 function upstream(url, id) {
   try {
-    const res=$http.send({url,method:'GET',timeout:20});const status=+res.statusCode;
+    const res=$http.send({url,method:'GET',headers:{Referer:'https://venikoff.net/'},timeout:20});const status=+res.statusCode;
     metric(id.service,'upstream',status);
     if (status>=400) {
       let reason='';try { reason=String((res.json || {}).message || (res.json || {}).error || '').slice(0,180); } catch (_) {}

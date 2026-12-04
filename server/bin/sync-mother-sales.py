@@ -38,7 +38,7 @@ def geocode_cached(address,key,cache):
  result={'lat':0,'lon':0,'geo_error':'Адрес требует уточнения'};ttl=86400;status=0
  try:
   url='https://geocode-maps.yandex.ru/1.x/?'+urllib.parse.urlencode({'apikey':key,'format':'json','results':1,'lang':'ru_RU','ll':'37.6173,55.7558','spn':'1.2,0.8','geocode':query})
-  with urllib.request.urlopen(url,timeout=12)as response:status=response.status;data=json.load(response)
+  with urllib.request.urlopen(urllib.request.Request(url,headers={'Referer':'https://venikoff.net/'}),timeout=12)as response:status=response.status;data=json.load(response)
   rows=data['response']['GeoObjectCollection']['featureMember']
   if rows:
    obj=rows[0]['GeoObject'];meta=obj.get('metaDataProperty',{}).get('GeocoderMetaData',{});lon,lat=map(float,obj['Point']['pos'].split())
