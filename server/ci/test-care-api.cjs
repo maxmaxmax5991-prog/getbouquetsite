@@ -1,0 +1,15 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const secret='a'.repeat(64),hash=crypto.createHash('sha256').update(secret).digest('hex');
+const box={module:{exports:{}},DynamicModel:class {constructor(x){Object.assign(this,x)}},$security:{sha256:s=>crypto.createHash('sha256').update(s).digest('hex')}};
+vm.runInNewContext(fs.readFileSync((process.argv[2]||__dirname+'/../pb_hooks/lib/care-api.js'),'utf8'),box);const api=box.module.exports;
+const app={auxDB:()=>({newQuery:()=>({one:r=>r.token_hash=hash})})};
+const event=auth=>({request:{header:{get:()=>auth}}});
+assert(api.authorized(app,event('Bearer '+secret)));assert(!api.authorized(app,event('Bearer '+'b'.repeat(64))));assert(!api.authorized(app,event('')));
+const rec=(id,data)=>({id,get:k=>data[k]??''});
+const o=rec('order0000000001',{number:100,phone:'test',payment_id:'DO-NOT-EXPORT',tg_code:'DO-NOT-EXPORT'});
+const r=rec('review000000001',{order:o.id,nps:3,needs_call:true,token:'DO-NOT-EXPORT'});
+const item=api.review({findRecordById:()=>o,findRecordsByFilter:()=>[]},r);assert(item.is_complaint);assert.equal(item.order.number,100);assert(!JSON.stringify(item).includes('DO-NOT-EXPORT'));
+let sent;const e={request:{url:{query:()=>({get:k=>k==='limit'?'1':''})}},json:(status,body)=>(sent={status,body})};
+api.list({findRecordsByFilter:()=>[r,rec('review000000002',{})],findRecordById:()=>o},e);
+assert.equal(sent.body.items.length,1);assert.equal(sent.body.next,r.id);
+console.log('PASS auth denial, valid auth, export whitelist, complaint flag, pagination');
